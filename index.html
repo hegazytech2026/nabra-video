@@ -938,12 +938,16 @@ async function recordTimeline(list) {
   mon.gain.value = Number(settings.hear) ? 1 : 0;
   mon.connect(ctx.destination);
 
-  const t0 = ctx.currentTime + 0.45;
+  try { if (ctx.state !== 'running') ctx.resume().catch(() => {}); } catch (e) {}
+  const LEAD = 0.45;
+  const t0 = ctx.currentTime + LEAD;
   tl.forEach(item => {
-    const src = ctx.createBufferSource();
-    src.buffer = item.s.buf;
-    src.connect(dest); src.connect(mon);
-    src.start(t0 + item.start);
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = item.s.buf;
+      src.connect(dest); src.connect(mon);
+      src.start(t0 + item.start);
+    } catch (e) {}
   });
 
   const cs = cv.captureStream(Number(settings.fps) || 30);
@@ -957,13 +961,15 @@ async function recordTimeline(list) {
   const stopped = new Promise(r => { rec.onstop = r; });
   rec.start(200);
 
+  const wall0 = performance.now() + LEAD * 1000;
   await new Promise(resolve => {
     function frame() {
-      const tt = Math.max(0, ctx.currentTime - t0);
+      const tt = Math.max(0, (performance.now() - wall0) / 1000);
       drawFrame(g, tt, tl, total, W, H);
       $('#prog').style.width = Math.min(100, Math.round((tt / total) * 100)) + '%';
       setStatus('#renderStatus', `بيسجّل… ${fmtDur(Math.min(tt, total))} من ${fmtDur(total)} — سيب الشاشة مفتوحة`);
-      if (tt < total + 0.2) requestAnimationFrame(frame);
+      const hardStop = (performance.now() - wall0) / 1000 > total + 8;
+      if (tt < total + 0.2 && !hardStop) requestAnimationFrame(frame);
       else resolve();
     }
     requestAnimationFrame(frame);
